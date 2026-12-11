@@ -194,28 +194,28 @@ internal fun applyMarkdownStyles(
     with(buffer) {
         val visualOffsetCache = HashMap<Int, Int>(state.spans.size * 2 + 4)
         fun cachedToVisual(offset: Int): Int =
-            visualOffsetCache.getOrPut(offset) { HyphenOffsetMapper.toVisual(offset, state) }
+            visualOffsetCache.getOrPut(offset) { HyphenOffsetMapper.toVisual(offset, state, styleConfig.bulletGlyph) }
 
         val needsBaselineAnchor = state.spans.any { it.start == 0 && it.style in StyleSets.allHeadings }
         if (needsBaselineAnchor) {
             insert(0, "\u200B")
         }
 
-        val checkboxes = state.spans
-            .filter { it.style is MarkupStyle.CheckboxUnchecked || it.style is MarkupStyle.CheckboxChecked }
-
         val adjustment = if (needsBaselineAnchor) 1 else 0
         val sourceText = state.textFieldState.text.toString()
 
+        // How list lines look in the visible text: checklist prefixes collapse to their
+        // placeholder and a bullet marker may be redrawn as HyphenStyleConfig.bulletGlyph.
+        // The clipboard compares against THE SAME function (ListMarkers), so rendering and
+        // copying cannot drift apart.
         val replacements = mutableListOf<TextRangeWith<String>>()
-
-        checkboxes.forEach { cb ->
-            val safeStart = (cb.start + adjustment).coerceIn(0, length)
-            val safeEnd = (cb.start + adjustment + 6).coerceIn(0, length)
-            if (safeStart < safeEnd) {
-                replacements.add(TextRangeWith(safeStart, safeEnd, "  "))
-            }
-        }
+        replacements += listPrefixReplacements(
+            sourceText = sourceText,
+            spans = state.spans,
+            glyph = usableBulletGlyph(styleConfig.bulletGlyph),
+            adjustment = adjustment,
+            limit = length,
+        )
 
         val blockquotes = state.spans
             .filter { it.style is MarkupStyle.Blockquote }
@@ -296,8 +296,11 @@ internal fun applyMarkdownStyles(
                 }
 
                 is MarkupStyle.CheckboxUnchecked -> {
+                // The slot length comes from the placeholder itself: with a marker glyph in front
+                // of it there is one more character than the plain two.
+                val placeholderLength = checkboxPlaceholderLength(usableBulletGlyph(styleConfig.bulletGlyph))
                     val slotStart = visualStart
-                    val slotEnd = (visualStart + 2).coerceAtMost(visualEnd)
+                    val slotEnd = (visualStart + placeholderLength).coerceAtMost(visualEnd)
                     addStyle(
                         SpanStyle(letterSpacing = checkboxSlotLetterSpacing(styleConfig, baseTextStyle)),
                         slotStart,
@@ -307,8 +310,11 @@ internal fun applyMarkdownStyles(
                 }
 
                 is MarkupStyle.CheckboxChecked -> {
+                // The slot length comes from the placeholder itself: with a marker glyph in front
+                // of it there is one more character than the plain two.
+                val placeholderLength = checkboxPlaceholderLength(usableBulletGlyph(styleConfig.bulletGlyph))
                     val slotStart = visualStart
-                    val slotEnd = (visualStart + 2).coerceAtMost(visualEnd)
+                    val slotEnd = (visualStart + placeholderLength).coerceAtMost(visualEnd)
                     addStyle(
                         SpanStyle(letterSpacing = checkboxSlotLetterSpacing(styleConfig, baseTextStyle)),
                         slotStart,
@@ -431,7 +437,7 @@ internal fun Modifier.drawBlockquotes(
 
     val bqVisualCache = HashMap<Int, Int>()
     fun cachedBqToVisual(offset: Int): Int =
-        bqVisualCache.getOrPut(offset) { HyphenOffsetMapper.toVisual(offset, state) }
+        bqVisualCache.getOrPut(offset) { HyphenOffsetMapper.toVisual(offset, state, styleConfig.bulletGlyph) }
 
     val intervals = state.spans
         .filter { it.style is MarkupStyle.Blockquote }

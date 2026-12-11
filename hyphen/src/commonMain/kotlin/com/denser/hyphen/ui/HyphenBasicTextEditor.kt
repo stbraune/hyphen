@@ -147,6 +147,7 @@ fun HyphenBasicTextEditor(
                     triggerPopup = triggerPopup,
                     showDefaultSuggestionsPopup = showDefaultSuggestionsPopup,
                     textStyle = textStyle,
+                    styleConfig = styleConfig,
                     modifier = Modifier
                         .clipToBounds()
                         .drawBlockquotes(state, styleConfig, { textLayoutResult }, scrollState, horizontalPadding)

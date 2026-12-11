@@ -147,6 +147,38 @@ data class HyphenStyleConfig(
      * ```
      */
     val checkboxTextGap: Dp = 0.dp,
+
+    /**
+     * The character an unordered list's marker is SHOWN as.
+     *
+     * Markdown writes unordered items as `- item`, `* item` or `• item`. By default the
+     * editor shows that marker exactly as typed, so a raw hyphen stays visible at the start of
+     * every line. Setting this property replaces the marker in the visible text with the given
+     * character (typically `•`), which is what a document editor usually shows.
+     *
+     * Checklist items get the same glyph in front of their checkbox: `- [ ] item` is shown as
+     * `<glyph> item` with the Material3 checkbox drawn behind the glyph.
+     *
+     * **The Markdown never changes.** The replacement happens in the editor's output
+     * transformation, so [com.denser.hyphen.state.HyphenTextState.text] and
+     * [com.denser.hyphen.state.HyphenTextState.toMarkdown] keep returning `- ` (and
+     * `- [ ] ` / `- [x] `), typing, the caret mapping and undo stay untouched, and copying a
+     * selection still puts Markdown on the clipboard.
+     *
+     * **Exactly one character.** A bullet marker is a single character in the source and the
+     * replacement keeps the line the same length; a longer value would shift offsets that are
+     * mapped by hand (checkbox and blockquote overlays), so a value that is not one character
+     * is ignored and the marker stays as typed. `null` (the default) also keeps the source
+     * marker — the upstream appearance.
+     *
+     * The glyph inherits the marker's [bulletListStyle] `prefixStyle`, so it can be coloured or
+     * weighted like any other prefix.
+     *
+     * ```kotlin
+     * HyphenStyleConfig(bulletGlyph = "•")
+     * ```
+     */
+    val bulletGlyph: String? = null,
 )
 
 /**

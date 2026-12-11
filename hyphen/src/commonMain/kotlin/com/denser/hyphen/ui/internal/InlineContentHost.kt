@@ -23,6 +23,7 @@ import com.denser.hyphen.ui.checkbox.InlineCheckbox
 import com.denser.hyphen.ui.link.InlineLink
 import com.denser.hyphen.ui.mention.HyphenMentionConfig
 import com.denser.hyphen.ui.mention.InlineMention
+import com.denser.hyphen.ui.style.HyphenStyleConfig
 import com.denser.hyphen.model.TriggerState
 import kotlin.math.roundToInt
 
@@ -36,9 +37,14 @@ internal fun InlineContentHost(
     triggerPopup: @Composable (TriggerState) -> Unit,
     showDefaultSuggestionsPopup: Boolean,
     textStyle: TextStyle,
+    styleConfig: HyphenStyleConfig,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    // Where a checklist item's checkbox goes: behind the bullet glyph when the host shows one
+    // (HyphenStyleConfig.bulletGlyph), otherwise at the line start as before.
+    val bulletGlyph = usableBulletGlyph(styleConfig.bulletGlyph)
+
     @OptIn(ExperimentalMaterial3Api::class)
     SubcomposeLayout(modifier = modifier.clipToBounds()) { constraints ->
         val standardConstraints = constraints.copy(minWidth = 0, minHeight = 0)
@@ -84,9 +90,9 @@ internal fun InlineContentHost(
                     if (textLen == 0) {
                         Constraints.fixed(0, 0)
                     } else {
-                        val transformedStart = HyphenOffsetMapper.toVisual(span.start, state)
+                        val transformedStart = HyphenOffsetMapper.toVisual(span.start, state, styleConfig.bulletGlyph)
                             .coerceIn(0, textLen - 1)
-                        val transformedEnd = HyphenOffsetMapper.toVisual(span.end, state)
+                        val transformedEnd = HyphenOffsetMapper.toVisual(span.end, state, styleConfig.bulletGlyph)
                             .coerceIn(0, textLen - 1)
                             .let { if (it > transformedStart) it else transformedStart }
 
@@ -135,7 +141,7 @@ internal fun InlineContentHost(
                 inlinePlaceables.forEach { (span, placeable) ->
                     if (textLen == 0) return@forEach
 
-                    val transformedIndex = HyphenOffsetMapper.toVisual(span.start, state)
+                    val transformedIndex = HyphenOffsetMapper.toVisual(span.start, state, styleConfig.bulletGlyph)
                         .coerceIn(0, textLen - 1)
                     val boundingBox = layoutResult.getBoundingBox(transformedIndex)
 
@@ -147,10 +153,13 @@ internal fun InlineContentHost(
                     if (span.style is MarkupStyle.Link || span.style is MarkupStyle.Mention) {
                         placeable.place(x, lineTop - scrollY)
                     } else {
-                        val cbX = if (isRtl) {
-                            (layoutResult.size.width - placeable.width).coerceAtLeast(0)
-                        } else {
-                            0
+                        // The checkbox is an overlay: its x decides whether it sits at the line
+                        // start or right behind the bullet glyph of that line (the glyph is the
+                        // first visible character of the line, so its bounding box IS that edge).
+                        val cbX = when {
+                            isRtl -> (layoutResult.size.width - placeable.width).coerceAtLeast(0)
+                            bulletGlyph != null -> boundingBox.right.roundToInt()
+                            else -> 0
                         }
                         val y = lineTop + (lineHeight - placeable.height) / 2 - scrollY
                         placeable.place(cbX, y)
@@ -160,7 +169,7 @@ internal fun InlineContentHost(
                 if (triggerState != null && triggerPopupContent != null) {
                     val textLen = layoutResult.layoutInput.text.length
                     if (textLen > 0) {
-                        val transformedIndex = HyphenOffsetMapper.toVisual(triggerState.startIndex, state)
+                        val transformedIndex = HyphenOffsetMapper.toVisual(triggerState.startIndex, state, styleConfig.bulletGlyph)
                             .coerceIn(0, textLen - 1)
                         val boundingBox = layoutResult.getBoundingBox(transformedIndex)
                         
