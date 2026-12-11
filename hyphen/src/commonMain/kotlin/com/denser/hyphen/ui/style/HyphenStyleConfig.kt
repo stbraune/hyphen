@@ -170,8 +170,12 @@ data class HyphenStyleConfig(
      *
      * A bullet line shows `\u2022 item` and a checklist line `<glyph> [ ] item`: the glyph is a real
      * character, so the space behind it is one blank — noticeably tighter than the checkbox slot
-     * (which reserves two placeholder characters). This gap widens JUST that character, by the
-     * same em arithmetic [checkboxTextGap] uses, so the two gaps can be dialled to the same look.
+     * (which reserves two placeholder characters). This gap widens JUST that character.
+     *
+     * On a checklist line the glyph is followed by the checkbox slot and the overlay is placed at the
+     * glyph's right edge — there this value IS the air between point and checkbox, and it leaves the
+     * checkbox-to-label gap exactly where [checkboxTextGap] put it (the label travels with the glyph).
+     * On an ordinary list line it is the air between point and text.
      *
      * It never changes line lengths or offsets (letter spacing is paint-time only), and it is not
      * [HyphenStyleConfig.bulletGlyph]: that says WHICH character is shown, this says how much room
@@ -226,8 +230,8 @@ data class HyphenStyleConfig(
      *
      * What stays the same: the position comes from the layout itself (`TextLayoutResult.getCursorRect`),
      * the colour from `cursorBrush` unless [CaretStyle.brush] says otherwise, and the caret still
-     * blinks, still follows selection and scroll, and is only drawn while the editor is focused and
-     * the selection is collapsed. The built-in caret is switched off (transparent brush) — it is not
+     * blinks (500 ms lit, 500 ms dark — see `caretBlinkVisible`), still follows selection and scroll,
+     * and is only drawn while the editor is focused and the selection is collapsed. The built-in caret is switched off (transparent brush) — it is not
      * drawn twice.
      *
      * ```kotlin

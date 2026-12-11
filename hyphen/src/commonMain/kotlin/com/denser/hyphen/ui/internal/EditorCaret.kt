@@ -97,6 +97,34 @@ internal fun caretRect(
 }
 
 /**
+ * The blink cycle of the caret in milliseconds — half a period lit, half dark.
+ *
+ * A caret that stands still reads as a broken field (owner report from Vesta, 2026-12-11: "er
+ * blinkt nicht"); half a second each way is the rhythm every text field uses.
+ */
+internal const val CARET_BLINK_PERIOD_MS = 1_000L
+
+/** How long the caret stays lit inside one [CARET_BLINK_PERIOD_MS]. */
+internal const val CARET_BLINK_ON_MS = 500L
+
+/**
+ * Whether the caret is drawn at [elapsedMillis] into its blink cycle.
+ *
+ * Two conditions come before the rhythm, and they are the ones that matter to a user: an
+ * unfocused field has no caret at all, and a field with a SELECTION paints the highlight instead
+ * of a blinking bar. Everything after that is arithmetic — the phase inside the period, wrapped so
+ * a negative or oversized [elapsedMillis] behaves like the one before it.
+ *
+ * The blink itself (who keeps drawing frames, and how the value reaches the paint) is not here on
+ * purpose: this is the whole rule, testable without rendering.
+ */
+internal fun caretBlinkVisible(focused: Boolean, hasSelection: Boolean, elapsedMillis: Long): Boolean {
+    if (!focused || hasSelection) return false
+    val phase = ((elapsedMillis % CARET_BLINK_PERIOD_MS) + CARET_BLINK_PERIOD_MS) % CARET_BLINK_PERIOD_MS
+    return phase < CARET_BLINK_ON_MS
+}
+
+/**
  * The brush `BasicTextField` gets for its own caret.
  *
  * When [com.denser.hyphen.ui.style.HyphenStyleConfig.caret] is configured the editor paints the

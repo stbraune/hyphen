@@ -79,11 +79,15 @@ internal fun checkboxSlotLetterSpacing(
 /**
  * Letter spacing of a list marker glyph — the room between `\u2022` and what stands behind it.
  *
- * The checkbox slot reserves TWO placeholder characters, a bullet line only one blank; without this
- * the dot sits tight against its text while the checkbox has air on both sides (owner report). The
- * arithmetic mirrors [checkboxSlotLetterSpacing] — the Dp is converted against the font size into
+ * On an ordinary list line that is the air between the point and its text. On a checklist line the
+ * character behind the glyph starts the checkbox slot, and the overlay is placed at the RIGHT EDGE of
+ * the glyph — so this very value is the air between point and checkbox (owner picture, 2026-12-11:
+ * "Punkt -> Kaestchen mit schmalem Luftabstand"). The checkbox-to-label gap is NOT affected by it.
+ *
+ * The arithmetic mirrors [checkboxSlotLetterSpacing] — the Dp is converted against the font size into
  * em, so the gap keeps its proportion when the system font scale changes — but it lands on ONE
- * character instead of being split over two.
+ * character instead of being split over two, and (since [checkboxSlotStyleOffset]) it is the only
+ * spacing that character carries.
  *
  * Letter spacing is paint-time only: no line length, offset or cursor mapping changes.
  */
@@ -329,14 +333,19 @@ internal fun applyMarkdownStyles(
                 val placeholderLength = checkboxPlaceholderLength(usableBulletGlyph(styleConfig.bulletGlyph))
                     val slotStart = visualStart
                     val slotEnd = (visualStart + placeholderLength).coerceAtMost(visualEnd)
+                    // The marker glyph is NOT part of the room (see [checkboxSlotStyleOffset]): it keeps
+                    // its own dial, so the checkbox stands right behind the point instead of far behind it.
+                    val slotSpacingStart =
+                        (slotStart + checkboxSlotStyleOffset(placeholderLength)).coerceAtMost(slotEnd)
                     addStyle(
                         SpanStyle(letterSpacing = checkboxSlotLetterSpacing(styleConfig, baseTextStyle)),
-                        slotStart,
+                        slotSpacingStart,
                         slotEnd,
                     )
-                    // With a marker glyph the FIRST placeholder character is that glyph — it gets
-                    // the same room behind it as a bullet line's dot (the blanks behind keep the
-                    // checkbox-to-label gap, which checkboxTextGap already dials).
+                    // With a marker glyph the FIRST placeholder character is that glyph. It carries ONLY
+                    // this spacing — the slot spacing above starts behind it — so the value IS the air
+                    // between point and checkbox, while the checkbox-to-label gap stays put (the label sits
+                    // behind the whole placeholder and travels with the glyph).
                     if (placeholderLength > 2) {
                         bulletGlyphLetterSpacing(styleConfig, baseTextStyle)?.let { gap ->
                             addStyle(SpanStyle(letterSpacing = gap), slotStart, slotStart + 1)
@@ -352,14 +361,19 @@ internal fun applyMarkdownStyles(
                 val placeholderLength = checkboxPlaceholderLength(usableBulletGlyph(styleConfig.bulletGlyph))
                     val slotStart = visualStart
                     val slotEnd = (visualStart + placeholderLength).coerceAtMost(visualEnd)
+                    // The marker glyph is NOT part of the room (see [checkboxSlotStyleOffset]): it keeps
+                    // its own dial, so the checkbox stands right behind the point instead of far behind it.
+                    val slotSpacingStart =
+                        (slotStart + checkboxSlotStyleOffset(placeholderLength)).coerceAtMost(slotEnd)
                     addStyle(
                         SpanStyle(letterSpacing = checkboxSlotLetterSpacing(styleConfig, baseTextStyle)),
-                        slotStart,
+                        slotSpacingStart,
                         slotEnd,
                     )
-                    // With a marker glyph the FIRST placeholder character is that glyph — it gets
-                    // the same room behind it as a bullet line's dot (the blanks behind keep the
-                    // checkbox-to-label gap, which checkboxTextGap already dials).
+                    // With a marker glyph the FIRST placeholder character is that glyph. It carries ONLY
+                    // this spacing — the slot spacing above starts behind it — so the value IS the air
+                    // between point and checkbox, while the checkbox-to-label gap stays put (the label sits
+                    // behind the whole placeholder and travels with the glyph).
                     if (placeholderLength > 2) {
                         bulletGlyphLetterSpacing(styleConfig, baseTextStyle)?.let { gap ->
                             addStyle(SpanStyle(letterSpacing = gap), slotStart, slotStart + 1)

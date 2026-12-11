@@ -27,6 +27,11 @@ internal val CARET_FALLBACK_FONT_SIZE = 16.sp
  *
  * **Scrolling** is applied the same way as for every other overlay of this editor (`- scrollY`):
  * the coordinates come from the unscrolled layout, the drawing happens in the viewport.
+ *
+ * **Blinking** comes from [blinkElapsedMillis], a draw-time read of the running blink animation
+ * (see [caretBlinkVisible]). It is a parameter rather than something created here because a Modifier
+ * factory cannot be a composable — and because reading it inside `drawWithContent` keeps the blink
+ * off the recomposition path: the animation invalidates drawing, nothing else.
  */
 internal fun Modifier.drawEditorCaret(
     state: HyphenTextState,
@@ -37,14 +42,21 @@ internal fun Modifier.drawEditorCaret(
     isFocused: Boolean,
     readOnly: Boolean,
     brush: Brush,
+    blinkElapsedMillis: () -> Long,
 ): Modifier = this.drawWithContent {
     drawContent()
     val layout = textLayoutResult() ?: return@drawWithContent
     val caret = styleConfig.caret ?: return@drawWithContent
     val selection = state.selection
-    // Focused, editable, and no selection: with a selected range the field paints the highlight and
-    // stands in for the caret.
-    if (!isFocused || readOnly || selection.start != selection.end) return@drawWithContent
+    // ONE rule decides whether the caret is drawn — [caretBlinkVisible]: focused, editable, no
+    // selection, and inside the lit half of its blink cycle. The elapsed time is read HERE (draw
+    // time), so the animation drives repaints without recomposing anything.
+    if (!caretBlinkVisible(
+            focused = isFocused && !readOnly,
+            hasSelection = selection.start != selection.end,
+            elapsedMillis = blinkElapsedMillis(),
+        )
+    ) return@drawWithContent
     val glyph = usableBulletGlyph(styleConfig.bulletGlyph)
 
     val visibleLength = layout.layoutInput.text.length

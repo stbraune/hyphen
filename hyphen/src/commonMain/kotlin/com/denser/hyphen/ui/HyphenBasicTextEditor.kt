@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.denser.hyphen.model.MarkupStyle
 import com.denser.hyphen.state.HyphenTextState
 import com.denser.hyphen.ui.link.HyphenLinkConfig
@@ -36,6 +37,7 @@ import com.denser.hyphen.ui.link.LinkEditDialog
 import com.denser.hyphen.ui.internal.InlineContentHost
 import com.denser.hyphen.ui.mention.HyphenMentionConfig
 import com.denser.hyphen.model.TriggerState
+import com.denser.hyphen.ui.internal.CARET_BLINK_ON_MS
 import com.denser.hyphen.ui.internal.applyMarkdownStyles
 import com.denser.hyphen.ui.internal.handleHardwareKeyEvent
 import com.denser.hyphen.ui.internal.processMarkdownInput
@@ -132,6 +134,22 @@ fun HyphenBasicTextEditor(
     val systemCursor = systemCursorBrushFor(styleConfig.caret != null, cursorBrush)
     val ownCaretBrush = styleConfig.caret?.brush ?: cursorBrush
 
+    // Der eigene Caret BLINKT (Owner-Report 2026-12-11: "der eigene Cursor ... blinkt nicht").
+    // Getaktet wird in Halbsperioden (delay) — kein Frame-Lauf, keine Animationsbibliothek.
+    // Gelesen wird der Wert in der Zeichenphase ([drawEditorCaret]), deshalb kostet das Blinken
+    // keine Recomposition. Gestaktet wird NUR wenn ueberhaupt gezeichnet wird (eigener Caret,
+    // Fokus, editierbar) — sonst lief ein Ticker fuer nichts mit.
+    val blinkActive = styleConfig.caret != null && editorFocused && !readOnly
+    val caretBlinkElapsed = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(blinkActive) {
+        // Hell starten: ein Caret, der im Dunkeln steht, sieht aus wie einer, den es nicht gibt.
+        caretBlinkElapsed.longValue = 0L
+        while (true) {
+            delay(CARET_BLINK_ON_MS)
+            caretBlinkElapsed.longValue += CARET_BLINK_ON_MS
+        }
+    }
+
     LaunchedEffect(state.selection) {
         state.updateSelection(state.selection)
     }
@@ -177,6 +195,7 @@ fun HyphenBasicTextEditor(
                             isFocused = editorFocused,
                             readOnly = readOnly,
                             brush = ownCaretBrush,
+                            blinkElapsedMillis = { caretBlinkElapsed.longValue },
                         ),
                 ) {
                     innerTextField()

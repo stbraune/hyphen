@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.sp
 import com.denser.hyphen.ui.style.CaretStyle
 import com.denser.hyphen.ui.style.HyphenStyleConfig
 import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
@@ -48,6 +50,43 @@ class EditorCaretTest {
         // An empty line has no character to measure.
         assertEquals(fontSizePx * CARET_FALLBACK_FONT_RATIO, caretHeight(null, fontSizePx), 1e-4f)
         assertEquals(fontSizePx * CARET_FALLBACK_FONT_RATIO, caretHeight(0f, fontSizePx), 1e-4f)
+    }
+
+    // --- Blinken (Owner-Report 2026-12-11: "der eigene Cursor ... blinkt nicht") ---------------
+
+    @Test
+    fun `the caret is lit for half of every period`() {
+        // Die Grenzen der Halbxzzeit — 499 noch hell, 500 dunkel, am Periodenende wieder hell.
+        assertTrue(caretBlinkVisible(focused = true, hasSelection = false, elapsedMillis = 0L))
+        assertTrue(caretBlinkVisible(focused = true, hasSelection = false, elapsedMillis = 499L))
+        assertFalse(caretBlinkVisible(focused = true, hasSelection = false, elapsedMillis = 500L))
+        assertFalse(caretBlinkVisible(focused = true, hasSelection = false, elapsedMillis = 999L))
+        assertTrue(caretBlinkVisible(focused = true, hasSelection = false, elapsedMillis = 1_000L))
+        // Und danach wieder von vorn: 1_600 liegt in der dritten Periode bei Phase 600 -> dunkel,
+        // 2_400 bei Phase 400 -> hell. Die Phase waehlt den Rest der Periode, zaehlt nicht weiter.
+        assertFalse(caretBlinkVisible(focused = true, hasSelection = false, elapsedMillis = 1_600L))
+        assertTrue(caretBlinkVisible(focused = true, hasSelection = false, elapsedMillis = 2_400L))
+    }
+
+    @Test
+    fun `an unfocused field never shows a caret`() {
+        // Jeder Zeitpunkt — der Caret haengt am Fokus, nicht an der Phase.
+        for (elapsed in listOf(0L, 250L, 499L, 750L, 5_000L)) {
+            assertFalse(caretBlinkVisible(focused = false, hasSelection = false, elapsedMillis = elapsed))
+        }
+    }
+
+    @Test
+    fun `a selection replaces the caret`() {
+        // Mit markiertem Text zeigt das Feld die Markierung — auch in der hellen Haelfte.
+        assertFalse(caretBlinkVisible(focused = true, hasSelection = true, elapsedMillis = 0L))
+        assertFalse(caretBlinkVisible(focused = true, hasSelection = true, elapsedMillis = 499L))
+    }
+
+    @Test
+    fun `the period is one second split in half`() {
+        assertEquals(1_000L, CARET_BLINK_PERIOD_MS)
+        assertEquals(CARET_BLINK_PERIOD_MS / 2, CARET_BLINK_ON_MS)
     }
 
     @Test

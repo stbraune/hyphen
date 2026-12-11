@@ -58,6 +58,19 @@ internal fun checkboxPlaceholder(glyph: String?): String = if (glyph != null) gl
 
 /** The length of [checkboxPlaceholder] — derived from it, so rendering and cursor mapping cannot drift apart. */
 internal fun checkboxPlaceholderLength(glyph: String?): Int = checkboxPlaceholder(glyph).length
+
+/**
+ * How many characters at the START of a checklist placeholder are left out of the slot styling.
+ *
+ * Zero without a [HyphenStyleConfig.bulletGlyph]: the whole placeholder is the room the checkbox
+ * is drawn in, and it all carries the slot's letter spacing. One with a glyph — that first
+ * character is the bullet marker, not room, and giving it the slot spacing as well would push the
+ * checkbox far behind the point (owner report, 2026-12-11). The marker gets its own dial instead,
+ * [HyphenStyleConfig.bulletTextGap].
+ *
+ * Derived from the placeholder length, so rendering and overlay placement cannot drift apart.
+ */
+internal fun checkboxSlotStyleOffset(placeholderLength: Int): Int = if (placeholderLength > 2) 1 else 0
 /**
  * How the prefixes of list lines look in the VISIBLE text: checklist prefixes collapse to their
  * placeholder (with the bullet glyph in front of it when one is configured) and a bullet marker

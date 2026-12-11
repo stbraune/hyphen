@@ -63,4 +63,27 @@ class CheckboxSlotSpacingTest {
     fun `a negative gap cannot shrink the slot below the default`() {
         assertEquals(0.8.em, spacing((-4).dp))
     }
+
+    // --- Die Glyphe ist kein Teil des Slots (Owner-Bild 2026-12-11) -----------------------------
+
+    @Test
+    fun `without a glyph the whole placeholder is slot`() {
+        // Zwei Platzhalterzeichen, keine Glyphe davor: die Slot-Laufweite traegt BEIDE.
+        assertEquals(0, checkboxSlotStyleOffset(checkboxPlaceholderLength(null)))
+    }
+
+    @Test
+    fun `with a glyph the marker keeps its own spacing`() {
+        // Drei Zeichen (Glyphe + zwei Leerzeichen): das erste ist der Marker und bekommt die
+        // Slot-Laufweite NICHT — sonst steht das Kaestchen weit hinter dem Punkt.
+        assertEquals(1, checkboxSlotStyleOffset(checkboxPlaceholderLength("\u2022")))
+    }
+
+    @Test
+    fun `the offset can never swallow the whole slot`() {
+        // Ein Placeholder, der kuerzer ist als Glyphe + Leerzeichen, liesse keinen Raum fuer
+        // Laufweite — der Offset bleibt innerhalb des Slots.
+        assertTrue(checkboxSlotStyleOffset(2) <= 2)
+        assertTrue(checkboxSlotStyleOffset(3) < 3)
+    }
 }
