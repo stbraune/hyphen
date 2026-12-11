@@ -1,6 +1,7 @@
 package com.denser.hyphen.ui.style
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -26,6 +27,20 @@ import androidx.compose.ui.unit.dp
 data class ListItemStyle(
     val prefixStyle: SpanStyle? = null,
     val contentStyle: SpanStyle? = null,
+)
+
+/**
+ * The caret of the editor, used when [HyphenStyleConfig.caret] is set.
+ *
+ * @property width How thin the caret bar is. A caret is a hairline marker, not a block — the
+ *   platform default of `BasicTextField` is 2.dp, which is kept here as well.
+ * @property brush What the caret is painted with. `null` (the default) uses the editor's
+ *   `cursorBrush`, so one colour setting keeps covering both the built-in and this caret.
+ */
+@Immutable
+data class CaretStyle(
+    val width: Dp = 2.dp,
+    val brush: Brush? = null,
 )
 
 /**
@@ -74,6 +89,8 @@ data class ListItemStyle(
  * @property linkStyle Applied to [com.denser.hyphen.model.MarkupStyle.Link] spans.
  * @property mentionStyle Default [SpanStyle] applied to [com.denser.hyphen.model.MarkupStyle.Mention] spans.
  * @property mentionStyles Map of specific [SpanStyle] overrides for different mention schemes (e.g., "user", "tag").
+ * @property caret Draws the caret itself instead of the built-in one — see below. `null` (the
+ *   default) keeps the editor exactly as it was.
  */
 @Immutable
 data class HyphenStyleConfig(
@@ -197,6 +214,27 @@ data class HyphenStyleConfig(
      * ```
      */
     val bulletGlyph: String? = null,
+
+    /**
+     * Paints a caret that is fitted to the LETTERS instead of to the line.
+     *
+     * The built-in caret of `BasicTextField` follows the metrics of the current line, so a large
+     * [androidx.compose.ui.text.TextStyle.lineHeight] makes it as tall as the whole line box — at
+     * twice the line spacing that is a bar two lines high. There is no knob for its size (the only
+     * cursor setting on the public surface is `cursorBrush`, the colour), so an editor with roomy
+     * line spacing can set this and get a caret about the height of its characters instead.
+     *
+     * What stays the same: the position comes from the layout itself (`TextLayoutResult.getCursorRect`),
+     * the colour from `cursorBrush` unless [CaretStyle.brush] says otherwise, and the caret still
+     * blinks, still follows selection and scroll, and is only drawn while the editor is focused and
+     * the selection is collapsed. The built-in caret is switched off (transparent brush) — it is not
+     * drawn twice.
+     *
+     * ```kotlin
+     * HyphenStyleConfig(caret = CaretStyle())
+     * ```
+     */
+    val caret: CaretStyle? = null,
 )
 
 /**

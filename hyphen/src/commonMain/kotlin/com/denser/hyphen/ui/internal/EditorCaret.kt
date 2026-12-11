@@ -1,0 +1,119 @@
+package com.denser.hyphen.ui.internal
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
+
+/**
+ * The caret of the editor: where it stands, how tall and how wide it is — as plain functions over
+ * numbers the text layout already provides.
+ *
+ * **Why this exists.** The caret built into `BasicTextField` follows the metrics of the current
+ * line, so a large [TextStyle.lineHeight] makes it as tall as the whole line box: at twice the
+ * line spacing that is a bar two lines high (an owner report from Vesta, 2026-12-11). There is no
+ * knob for its size — the public surface offers only `cursorBrush`, i.e. the colour — so an editor
+ * that wants a caret fitted to the letters has to paint it itself. Everything decided here is a
+ * pure function of measured values, so the rule can be tested without rendering anything, and the
+ * drawing layer keeps nothing but plugging numbers in.
+ */
+
+/**
+ * How much taller than the font size the caret may become when the box of the character at its
+ * position sets the height.
+ *
+ * The cap is there because a platform is not required to report a glyph-sized box: on some backends
+ * the box of a character carries the entire line, leading included — exactly the value that makes
+ * the built-in caret look enormous. Clamping to a ratio of the font size keeps the caret in the
+ * range an editor caret lives in (about the height of the letters) whatever the layout reports.
+ */
+internal const val CARET_MAX_FONT_RATIO = 1.3f
+
+/** The height used when there is no character to measure (an empty line, or the very end of text). */
+internal const val CARET_FALLBACK_FONT_RATIO = 1.0f
+
+/** The share of the caret above the baseline when no character box is available. */
+internal const val CARET_ABOVE_BASELINE = 0.8f
+
+/** The share below the baseline — it and [CARET_ABOVE_BASELINE] add up to `1f`. */
+internal const val CARET_BELOW_BASELINE = 0.2f
+
+/** Where a caret is drawn, in the coordinates of the text layout (before scrolling is applied). */
+internal data class CaretRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+/**
+ * How tall the caret is for a character box of [boxHeight] px at a font size of [fontSizePx].
+ *
+ * The measured box wins as long as it stays within [CARET_MAX_FONT_RATIO] of the font; beyond that
+ * (a line box, not a glyph) the font size decides. Without a box — nothing to measure at this
+ * position — the font size itself is the height.
+ */
+internal fun caretHeight(boxHeight: Float?, fontSizePx: Float): Float =
+    if (boxHeight != null && boxHeight > 0f) {
+        minOf(boxHeight, fontSizePx * CARET_MAX_FONT_RATIO)
+    } else {
+        fontSizePx * CARET_FALLBACK_FONT_RATIO
+    }
+
+/**
+ * The rectangle of the editor's own caret.
+ *
+ * @param cursor the caret rectangle the layout reports for this position
+ *   (`TextLayoutResult.getCursorRect`); its horizontal edge is exactly where the built-in caret
+ *   stands, so the x is not recomputed here — end of line, bidi and right-to-left come from the
+ *   platform. Its HEIGHT is deliberately ignored: that is the line box, and this is the bug.
+ * @param glyphBox the box of the character at that position ([TextLayoutResult.getBoundingBox]),
+ *   or `null` when there is none.
+ * @param baseline the baseline of the line (`TextLayoutResult.getLineBaseline`).
+ * @param fontSizePx the font size of the editor in px.
+ * @param widthPx the caret width — thin, a couple of dp.
+ * @param isRtl puts the caret on the left edge of [cursor] instead of the right one.
+ */
+internal fun caretRect(
+    cursor: Rect,
+    glyphBox: Rect?,
+    baseline: Float,
+    fontSizePx: Float,
+    widthPx: Float,
+    isRtl: Boolean = false,
+): CaretRect {
+    val height = caretHeight(glyphBox?.height?.takeIf { it > 0f }, fontSizePx)
+    val top: Float
+    val bottom: Float
+    if (glyphBox != null && glyphBox.height > 0f) {
+        // Around the middle of the character box: the caret covers the letters, not the line.
+        val middle = (glyphBox.top + glyphBox.bottom) / 2f
+        top = middle - height / 2f
+        bottom = middle + height / 2f
+    } else {
+        top = baseline - height * CARET_ABOVE_BASELINE
+        bottom = baseline + height * CARET_BELOW_BASELINE
+    }
+    val left = if (isRtl) cursor.right - widthPx else cursor.left
+    return CaretRect(left, top, left + widthPx, bottom)
+}
+
+/**
+ * The brush `BasicTextField` gets for its own caret.
+ *
+ * When [com.denser.hyphen.ui.style.HyphenStyleConfig.caret] is configured the editor paints the
+ * caret itself, and the built-in one has to stay invisible — a fully transparent brush, because
+ * `cursorBrush` has no "off" value and painting nothing is exactly that. Without a configured caret
+ * the caller's brush passes through unchanged: an editor that does not ask for this looks exactly
+ * as it did before.
+ */
+internal fun systemCursorBrushFor(caretConfigured: Boolean, callerBrush: Brush): Brush =
+    if (caretConfigured) SolidColor(Color.Transparent) else callerBrush
+
+/**
+ * The font size of [style], or [fallback] when it is unspecified.
+ *
+ * The caret needs a number to work with; `TextUnit.Unspecified` (or a zero value) means "whatever
+ * the platform default is", and guessing the platform default is worse than the editor's own
+ * fallback size.
+ */
+internal fun resolvedFontSize(style: TextUnit, fallback: TextUnit): TextUnit =
+    if (style.isSpecified && style.value > 0f) style else fallback

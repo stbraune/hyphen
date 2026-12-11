@@ -41,6 +41,8 @@ import com.denser.hyphen.ui.internal.handleHardwareKeyEvent
 import com.denser.hyphen.ui.internal.processMarkdownInput
 import com.denser.hyphen.ui.internal.rememberMarkdownClipboard
 import com.denser.hyphen.ui.internal.drawBlockquotes
+import com.denser.hyphen.ui.internal.drawEditorCaret
+import com.denser.hyphen.ui.internal.systemCursorBrushFor
 
 /**
  * A markdown-aware text editor that provides rich inline formatting, block-level styles,
@@ -120,6 +122,16 @@ fun HyphenBasicTextEditor(
     val customClipboard = rememberMarkdownClipboard(state, clipboardLabel)
     val effectiveLayoutDirection = layoutDirection ?: LocalLayoutDirection.current
 
+    // Focus is a plain Boolean on the state (it is written from onFocusChanged and read by the
+    // formatting commands) — the caret needs to REACT to it, so it gets a snapshot value here.
+    var editorFocused by remember { mutableStateOf(false) }
+
+    // With HyphenStyleConfig.caret set the editor paints the caret itself; the built-in one then has
+    // to stay invisible. The colour of the custom caret comes from `caret.brush` or — the usual case —
+    // from this very `cursorBrush`, so one colour setting keeps covering both.
+    val systemCursor = systemCursorBrushFor(styleConfig.caret != null, cursorBrush)
+    val ownCaretBrush = styleConfig.caret?.brush ?: cursorBrush
+
     LaunchedEffect(state.selection) {
         state.updateSelection(state.selection)
     }
@@ -151,7 +163,21 @@ fun HyphenBasicTextEditor(
                     modifier = Modifier
                         .clipToBounds()
                         .drawBlockquotes(state, styleConfig, { textLayoutResult }, scrollState, horizontalPadding)
-                        .padding(horizontal = horizontalPadding),
+                        .padding(horizontal = horizontalPadding)
+                        // AFTER the padding on purpose: there the drawing coordinates are the ones the
+                        // text layout reports (the text starts behind that very padding), so the caret
+                        // lands on the letters instead of one padding-width to their left. Being the
+                        // innermost draw modifier, it paints over the text.
+                        .drawEditorCaret(
+                            state = state,
+                            textLayoutResult = { textLayoutResult },
+                            textStyle = textStyle,
+                            styleConfig = styleConfig,
+                            scrollState = scrollState,
+                            isFocused = editorFocused,
+                            readOnly = readOnly,
+                            brush = ownCaretBrush,
+                        ),
                 ) {
                     innerTextField()
                 }
@@ -172,6 +198,7 @@ fun HyphenBasicTextEditor(
                 .onPreviewKeyEvent { event -> handleHardwareKeyEvent(event, state, styleConfig) }
                 .onFocusChanged { focusState ->
                     state.isFocused = focusState.isFocused
+                    editorFocused = focusState.isFocused
                 },
             enabled = enabled,
             readOnly = readOnly,
@@ -180,7 +207,7 @@ fun HyphenBasicTextEditor(
             lineLimits = lineLimits,
             scrollState = scrollState,
             interactionSource = interactionSource,
-            cursorBrush = cursorBrush,
+            cursorBrush = systemCursor,
             decorator = wrappedDecorator,
             onTextLayout = { getResult ->
                 textLayoutResult = getResult()
