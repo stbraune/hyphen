@@ -28,13 +28,53 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.denser.hyphen.model.MarkupStyle
 import com.denser.hyphen.model.StyleSets
 import com.denser.hyphen.model.TextRangeWith
 import com.denser.hyphen.state.BlockStyleManager
 import com.denser.hyphen.state.HyphenTextState
 import com.denser.hyphen.ui.style.HyphenStyleConfig
+
+/**
+ * The upstream slot spacing (0.8 em) — the default look, kept when no extra gap
+ * is configured.
+ */
+internal const val CHECKBOX_SLOT_BASE_LETTER_SPACING_EM = 0.8f
+
+/**
+ * Letter spacing of the two placeholder characters that reserve the room for an
+ * overlaid checkbox.
+ *
+ * A todo line's Markdown prefix (`- [ ] `, six characters) is collapsed to TWO
+ * spaces in the visible text and the Material3 checkbox is drawn over them (see
+ * [InlineContentHost]). Those two characters are the ONLY lever for the room
+ * between checkbox and label text: their width is the reserved slot and the
+ * label starts behind it — the checkbox itself is an overlay placed at the line
+ * start, so padding it would only move the box into the text.
+ *
+ * [HyphenStyleConfig.checkboxTextGap] is added on top of
+ * [CHECKBOX_SLOT_BASE_LETTER_SPACING_EM], split over both characters, so the
+ * slot grows by exactly that much. The result stays in em (relative to the font
+ * size): that is what the slot styling already uses, it needs no density, and
+ * the gap keeps its proportion to the text when the system font scale changes.
+ *
+ * @param styleConfig the caller's configuration — reads [HyphenStyleConfig.checkboxTextGap].
+ * @param baseTextStyle the editor's [TextStyle]; its font size converts the Dp
+ *   gap into em. Falls back to 16 sp when the size is not expressed in sp — the
+ *   same fallback [com.denser.hyphen.ui.checkbox.InlineCheckbox] uses.
+ */
+internal fun checkboxSlotLetterSpacing(
+    styleConfig: HyphenStyleConfig,
+    baseTextStyle: TextStyle,
+): TextUnit {
+    val gap = styleConfig.checkboxTextGap.value
+    val fontSizeSp = (baseTextStyle.fontSize.takeIf { it.isSp } ?: 16.sp).value
+    val extraEm = if (gap > 0f && fontSizeSp > 0f) gap / (2f * fontSizeSp) else 0f
+    return (CHECKBOX_SLOT_BASE_LETTER_SPACING_EM + extraEm).em
+}
 
 internal fun handleHardwareKeyEvent(
     event: KeyEvent,
@@ -258,14 +298,22 @@ internal fun applyMarkdownStyles(
                 is MarkupStyle.CheckboxUnchecked -> {
                     val slotStart = visualStart
                     val slotEnd = (visualStart + 2).coerceAtMost(visualEnd)
-                    addStyle(SpanStyle(letterSpacing = 0.8.em), slotStart, slotEnd)
+                    addStyle(
+                        SpanStyle(letterSpacing = checkboxSlotLetterSpacing(styleConfig, baseTextStyle)),
+                        slotStart,
+                        slotEnd,
+                    )
                     styleConfig.checkboxUncheckedStyle?.let { addStyle(it, slotEnd, visualEnd) }
                 }
 
                 is MarkupStyle.CheckboxChecked -> {
                     val slotStart = visualStart
                     val slotEnd = (visualStart + 2).coerceAtMost(visualEnd)
-                    addStyle(SpanStyle(letterSpacing = 0.8.em), slotStart, slotEnd)
+                    addStyle(
+                        SpanStyle(letterSpacing = checkboxSlotLetterSpacing(styleConfig, baseTextStyle)),
+                        slotStart,
+                        slotEnd,
+                    )
                     styleConfig.checkboxCheckedStyle?.let { addStyle(it, slotEnd, visualEnd) }
                 }
 

@@ -121,6 +121,32 @@ data class HyphenStyleConfig(
     val mentionStyles: Map<String, SpanStyle> = emptyMap(),
     val blockquoteStyle: BlockquoteStyle = BlockquoteStyle(),
     val indentSpaces: Int = 2,
+
+    /**
+     * Extra room between an overlaid checkbox and the text of a checklist item.
+     *
+     * The Markdown prefix of a todo line (`- [ ] `, six characters) is collapsed
+     * in the visible text to TWO placeholder characters, and the Material3
+     * checkbox is drawn over them. The width of those two characters therefore IS
+     * the room between checkbox and label — it is the only lever for that gap,
+     * because the checkbox is an overlay and not part of the text layout.
+     *
+     * This property adds room on top of the library default; the default `0.dp`
+     * keeps the upstream appearance exactly. The gap is applied as letter spacing
+     * on the placeholder characters (half of it each), expressed relative to the
+     * editor's font size, so it grows proportionally with the text — like the rest
+     * of the typography. At the default system font scale the visible gap grows by
+     * [checkboxTextGap].
+     *
+     * **Not** [checkboxCheckedStyle] / [checkboxUncheckedStyle]: those style the
+     * label text itself. Letter spacing there stretches the whole line (every
+     * character of the item), which is not this gap.
+     *
+     * ```kotlin
+     * HyphenStyleConfig(checkboxTextGap = 8.dp)
+     * ```
+     */
+    val checkboxTextGap: Dp = 0.dp,
 )
 
 /**
