@@ -76,6 +76,28 @@ internal fun checkboxSlotLetterSpacing(
     return (CHECKBOX_SLOT_BASE_LETTER_SPACING_EM + extraEm).em
 }
 
+/**
+ * Letter spacing of a list marker glyph — the room between `\u2022` and what stands behind it.
+ *
+ * The checkbox slot reserves TWO placeholder characters, a bullet line only one blank; without this
+ * the dot sits tight against its text while the checkbox has air on both sides (owner report). The
+ * arithmetic mirrors [checkboxSlotLetterSpacing] — the Dp is converted against the font size into
+ * em, so the gap keeps its proportion when the system font scale changes — but it lands on ONE
+ * character instead of being split over two.
+ *
+ * Letter spacing is paint-time only: no line length, offset or cursor mapping changes.
+ */
+internal fun bulletGlyphLetterSpacing(
+    styleConfig: HyphenStyleConfig,
+    baseTextStyle: TextStyle,
+): TextUnit? {
+    val gap = styleConfig.bulletTextGap.value
+    if (gap <= 0f) return null
+    val fontSizeSp = (baseTextStyle.fontSize.takeIf { it.isSp } ?: 16.sp).value
+    if (fontSizeSp <= 0f) return null
+    return (gap / fontSizeSp).em
+}
+
 internal fun handleHardwareKeyEvent(
     event: KeyEvent,
     state: HyphenTextState,
@@ -281,6 +303,12 @@ internal fun applyMarkdownStyles(
                     val lineText = currentTextSeq.substring(visualStart, visualEnd)
                     val leadingSpaces = lineText.takeWhile { it == ' ' || it == '\t' }.length
                     val prefixEnd = (visualStart + leadingSpaces + 2).coerceAtMost(visualEnd)
+                    // The glyph itself gets the configured room behind it — one character, not the
+                    // whole prefix (the blank after it would otherwise be stretched as well).
+                    bulletGlyphLetterSpacing(styleConfig, baseTextStyle)?.let { gap ->
+                        addStyle(SpanStyle(letterSpacing = gap), visualStart, visualStart + 1)
+                    }
+
                     styleConfig.bulletListStyle.prefixStyle?.let { addStyle(it, visualStart, prefixEnd) }
                     styleConfig.bulletListStyle.contentStyle?.let { addStyle(it, prefixEnd, visualEnd) }
                 }
@@ -306,6 +334,15 @@ internal fun applyMarkdownStyles(
                         slotStart,
                         slotEnd,
                     )
+                    // With a marker glyph the FIRST placeholder character is that glyph — it gets
+                    // the same room behind it as a bullet line's dot (the blanks behind keep the
+                    // checkbox-to-label gap, which checkboxTextGap already dials).
+                    if (placeholderLength > 2) {
+                        bulletGlyphLetterSpacing(styleConfig, baseTextStyle)?.let { gap ->
+                            addStyle(SpanStyle(letterSpacing = gap), slotStart, slotStart + 1)
+                        }
+                    }
+
                     styleConfig.checkboxUncheckedStyle?.let { addStyle(it, slotEnd, visualEnd) }
                 }
 
@@ -320,6 +357,15 @@ internal fun applyMarkdownStyles(
                         slotStart,
                         slotEnd,
                     )
+                    // With a marker glyph the FIRST placeholder character is that glyph — it gets
+                    // the same room behind it as a bullet line's dot (the blanks behind keep the
+                    // checkbox-to-label gap, which checkboxTextGap already dials).
+                    if (placeholderLength > 2) {
+                        bulletGlyphLetterSpacing(styleConfig, baseTextStyle)?.let { gap ->
+                            addStyle(SpanStyle(letterSpacing = gap), slotStart, slotStart + 1)
+                        }
+                    }
+
                     styleConfig.checkboxCheckedStyle?.let { addStyle(it, slotEnd, visualEnd) }
                 }
 

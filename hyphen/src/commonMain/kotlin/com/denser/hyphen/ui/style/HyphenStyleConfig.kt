@@ -149,6 +149,24 @@ data class HyphenStyleConfig(
     val checkboxTextGap: Dp = 0.dp,
 
     /**
+     * The room between a list marker and what follows it.
+     *
+     * A bullet line shows `\u2022 item` and a checklist line `<glyph> [ ] item`: the glyph is a real
+     * character, so the space behind it is one blank — noticeably tighter than the checkbox slot
+     * (which reserves two placeholder characters). This gap widens JUST that character, by the
+     * same em arithmetic [checkboxTextGap] uses, so the two gaps can be dialled to the same look.
+     *
+     * It never changes line lengths or offsets (letter spacing is paint-time only), and it is not
+     * [HyphenStyleConfig.bulletGlyph]: that says WHICH character is shown, this says how much room
+     * stands behind it.
+     *
+     * ```kotlin
+     * HyphenStyleConfig(bulletTextGap = 8.dp)
+     * ```
+     */
+    val bulletTextGap: Dp = 0.dp,
+
+    /**
      * The character an unordered list's marker is SHOWN as.
      *
      * Markdown writes unordered items as `- item`, `* item` or `• item`. By default the
