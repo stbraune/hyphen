@@ -152,17 +152,26 @@ internal fun InlineContentHost(
 
                     if (span.style is MarkupStyle.Link || span.style is MarkupStyle.Mention) {
                         placeable.place(x, lineTop - scrollY)
+                    } else if (isRtl) {
+                        // Right-to-left: the overlay hangs off the right edge of the laid out text.
+                        // Unchanged — the centring rule below is a left-to-right measurement.
+                        val cbX = (layoutResult.size.width - placeable.width).coerceAtLeast(0)
+                        placeable.place(cbX, lineTop + (lineHeight - placeable.height) / 2 - scrollY)
                     } else {
-                        // The checkbox is an overlay: its x decides whether it sits at the line
-                        // start or right behind the bullet glyph of that line (the glyph is the
-                        // first visible character of the line, so its bounding box IS that edge).
-                        val cbX = when {
-                            isRtl -> (layoutResult.size.width - placeable.width).coerceAtLeast(0)
-                            bulletGlyph != null -> boundingBox.right.roundToInt()
-                            else -> 0
-                        }
-                        val y = lineTop + (lineHeight - placeable.height) / 2 - scrollY
-                        placeable.place(cbX, y)
+                        // The checkbox is an overlay: its x decides where the room between the marker
+                        // glyph and the label is filled. The rule (and why it is measured instead of
+                        // guessed) lives in [checkboxOverlayX].
+                        val roomStart = if (bulletGlyph != null) boundingBox.right else 0f
+                        val label = checkboxLabelEdge(transformedIndex, checkboxPlaceholderLength(bulletGlyph), textLen)
+                        val labelBox = layoutResult.getBoundingBox(label.index)
+                        val roomEnd = if (label.edgeIsRight) labelBox.right else labelBox.left
+                        val cbX = checkboxOverlayX(
+                            slotStart = roomStart,
+                            labelStart = roomEnd,
+                            overlayWidth = placeable.width,
+                            centered = bulletGlyph != null,
+                        )
+                        placeable.place(cbX, lineTop + (lineHeight - placeable.height) / 2 - scrollY)
                     }
                 }
 
