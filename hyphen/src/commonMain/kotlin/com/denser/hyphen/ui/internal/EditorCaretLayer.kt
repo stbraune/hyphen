@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import com.denser.hyphen.model.MarkupStyle
 import com.denser.hyphen.state.HyphenTextState
 import com.denser.hyphen.ui.style.HyphenStyleConfig
 
@@ -78,6 +79,19 @@ internal fun Modifier.drawEditorCaret(
     val fontSizePx = resolvedFontSize(textStyle.fontSize, CARET_FALLBACK_FONT_SIZE)
         .value * fontScale * density
     val isRtl = layout.layoutInput.layoutDirection == LayoutDirection.Rtl
+    // A caret that stands behind a letter-spaced character (the checkbox slot, a marker glyph) has
+    // to be pushed by the share of that spacing the platform paints in front of the next character
+    // — otherwise it lands in the middle of the reserved room instead of on the letters.
+    val placeholderStarts = state.spans
+        .filter { it.style is MarkupStyle.CheckboxUnchecked || it.style is MarkupStyle.CheckboxChecked }
+        .map { HyphenOffsetMapper.toVisual(it.start, state, styleConfig.bulletGlyph).coerceIn(0, visibleLength) }
+    val spacingBeforeEm = letterSpacingBeforeCaretEm(
+        visualIndex = visualIndex,
+        placeholderStarts = placeholderStarts,
+        placeholderLength = checkboxPlaceholderLength(glyph),
+        slotSpacingEm = checkboxSlotLetterSpacing(styleConfig, textStyle).value,
+        markerSpacingEm = bulletGlyphLetterSpacing(styleConfig, textStyle)?.value,
+    )
     val rect = caretRect(
         cursor = cursor,
         glyphBox = glyphBox,
@@ -85,6 +99,7 @@ internal fun Modifier.drawEditorCaret(
         fontSizePx = fontSizePx,
         widthPx = with(this) { caret.width.toPx() },
         isRtl = isRtl,
+        trailingSpacingPx = spacingBeforeEm * fontSizePx,
     )
 
     drawRect(

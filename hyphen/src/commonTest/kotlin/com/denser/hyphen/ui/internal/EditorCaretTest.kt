@@ -183,4 +183,73 @@ class EditorCaretTest {
         assertEquals(16.sp, resolvedFontSize(0.sp, 16.sp))
         assertEquals(22.sp, resolvedFontSize(22.sp, 16.sp))
     }
+
+    // --- Die Spalte hinter dem Checklisten-Slot (Owner-Bild 2026-12-14: der Balken steht auf
+    //     einer leeren Todo-Zeile ~13 px links von den Buchstaben der Zeilen darueber) ---------
+
+    @Test
+    fun `half of the spacing behind the caret moves it onto the letters`() {
+        val plain = caretRect(Rect(58f, 0f, 58f, 40f), null, 16f, fontSizePx, 2f)
+        assertEquals(58f, plain.left, 1e-3f)
+
+        // 24 px Slot-Laufweite: die Position meldet 58, gemalt wird das naechste Zeichen bei 70.
+        val shifted = caretRect(Rect(58f, 0f, 58f, 40f), null, 16f, fontSizePx, 2f, trailingSpacingPx = 24f)
+        assertEquals(70f, shifted.left, 1e-3f)
+        assertEquals(CARET_TRAILING_SPACING_SHARE, CARET_TRAILING_SPACING_SHARE, 1e-6f)
+    }
+
+    @Test
+    fun `right to left the gap is added on the other edge`() {
+        val rect = caretRect(
+            cursor = Rect(58f, 0f, 90f, 40f),
+            glyphBox = null,
+            baseline = 16f,
+            fontSizePx = fontSizePx,
+            widthPx = 2f,
+            isRtl = true,
+            trailingSpacingPx = 24f,
+        )
+        assertEquals(88f - caretTrailingSpacingPx(24f), rect.left, 1e-3f)
+    }
+
+    @Test
+    fun `ordinary text keeps the position the layout reports`() {
+        // Kein Platzhalter davor -> nichts zusaetzen: der Caret bleibt, wie er ist.
+        assertEquals(0f, letterSpacingBeforeCaretEm(6, listOf(0), 3, 1.035f, 0.235f), 1e-6f)
+        // Der Anfang einer Zeile hat kein Zeichen davor.
+        assertEquals(0f, letterSpacingBeforeCaretEm(0, listOf(0), 3, 1.035f, 0.235f), 1e-6f)
+    }
+
+    @Test
+    fun `a caret inside the checklist slot inherits the slot spacing`() {
+        val starts = listOf(0, 9)
+        // Hinter der Punkt-Glyphe: der Marker-Regler traegt diese Stelle.
+        assertEquals(0.235f, letterSpacingBeforeCaretEm(1, starts, 3, 1.035f, 0.235f), 1e-6f)
+        // Auf den Platzhalterzeichen: die Slot-Laufweite.
+        assertEquals(1.035f, letterSpacingBeforeCaretEm(2, starts, 3, 1.035f, 0.235f), 1e-6f)
+        assertEquals(1.035f, letterSpacingBeforeCaretEm(3, starts, 3, 1.035f, 0.235f), 1e-6f)
+        // Dieselbe Regel fuer die zweite Checklisten-Zeile.
+        assertEquals(1.035f, letterSpacingBeforeCaretEm(12, starts, 3, 1.035f, 0.235f), 1e-6f)
+    }
+
+    @Test
+    fun `the end of an EMPTY checklist line is the case that was wrong`() {
+        // Index 3 = hinter dem letzten Platzhalterzeichen (Platzhalter Laenge 3, Glyphe + zwei
+        // Leerzeichen). Genau dort steht der Caret auf einer leeren Todo-Zeile — und genau dort
+        // malt die Plattform das naechste Zeichen eine halbe Laufweite weiter rechts.
+        assertEquals(1.035f, letterSpacingBeforeCaretEm(3, listOf(0), 3, 1.035f, 0.235f), 1e-6f)
+        // Dahinter (Index 4 = vor dem ersten LABEL-Zeichen) ist wieder normales Zeichen.
+        assertEquals(0f, letterSpacingBeforeCaretEm(4, listOf(0), 3, 1.035f, 0.235f), 1e-6f)
+        assertEquals(0f, letterSpacingBeforeCaretEm(7, listOf(0), 3, 1.035f, 0.235f), 1e-6f)
+    }
+
+    @Test
+    fun `without a marker glyph only the slot spacing remains`() {
+        // placeholderLength 2 (keine Glyphe): das erste Zeichen ist schon Slot, kein Marker.
+        assertEquals(1.035f, letterSpacingBeforeCaretEm(1, listOf(0), 2, 1.035f, null), 1e-6f)
+        // Index 2 = das Ende einer leeren Zeile OHNE Glyphe: auch dort zaehlt die Slot-Laufweite.
+        assertEquals(1.035f, letterSpacingBeforeCaretEm(2, listOf(0), 2, 1.035f, null), 1e-6f)
+        // Index 3 steht hinter dem Label-Anfang -> normales Zeichen.
+        assertEquals(0f, letterSpacingBeforeCaretEm(3, listOf(0), 2, 1.035f, null), 1e-6f)
+    }
 }

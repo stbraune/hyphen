@@ -45,6 +45,69 @@ internal const val CARET_BELOW_BASELINE = 0.2f
 internal data class CaretRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 /**
+ * How much of the letter spacing behind the caret the platform paints in FRONT of the character
+ * that follows, without its own cursor positions knowing about it.
+ *
+ * Letter spacing is a gap between characters. Where a spaced run ends, the platform hands out that
+ * gap as two halves: the character at the end of the run keeps half of it in its advance, the
+ * character behind gets the other half in front of its ink — while `getCursorRect` (and the line's
+ * right edge) still report the position WITHOUT that second half. A caret at such a position would
+ * therefore stand half a spacing left of where the next letter is painted: on an EMPTY checklist
+ * line that is exactly the room reserved for the checkbox, so the bar stood in the middle of the
+ * checkbox's slot instead of on the letters (owner report from Vesta, 2026-12-14; measured on a
+ * device at two different spacings — 12.3 px of spacing cost 13 px, 43.7 px cost 23 px).
+ *
+ * Half, because that is the share the position model leaves out; nothing else about it is tuned.
+ */
+internal const val CARET_TRAILING_SPACING_SHARE = 0.5f
+
+/**
+ * The room the platform paints in front of the character behind a letter-spaced run.
+ *
+ * @param letterSpacingPx the letter spacing the character IN FRONT of the caret carries, in px —
+ *   `0f` for ordinary text, where the caret already stands on the letters.
+ */
+internal fun caretTrailingSpacingPx(letterSpacingPx: Float): Float = letterSpacingPx * CARET_TRAILING_SPACING_SHARE
+
+/**
+ * The letter spacing of the character in front of the caret, in em — the ONE character that can
+ * push the caret off the letters: a checklist placeholder or a list marker.
+ *
+ * Only characters this library styles itself carry letter spacing, so the question is where the
+ * caret stands inside a placeholder: right behind the MARKER glyph it inherits the marker's gap
+ * ([bulletGlyphLetterSpacing]), anywhere else inside the slot it inherits the SLOT spacing
+ * ([checkboxSlotLetterSpacing]). Everywhere else — ordinary text, the end of a plain line — there
+ * is nothing to add and the result is `0f`, so those carets do not move at all.
+ *
+ * @param visualIndex the caret's position in the visible text.
+ * @param placeholderStarts the visible index of the first character of every checklist placeholder,
+ *   as the renderer laid them out ([HyphenOffsetMapper.toVisual] per checkbox span).
+ * @param placeholderLength [checkboxPlaceholderLength] of that placeholder.
+ */
+internal fun letterSpacingBeforeCaretEm(
+    visualIndex: Int,
+    placeholderStarts: List<Int>,
+    placeholderLength: Int,
+    slotSpacingEm: Float,
+    markerSpacingEm: Float?,
+): Float {
+    if (visualIndex <= 0) return 0f
+    val previous = visualIndex - 1
+    // The marker glyph is NOT part of the room (see [checkboxSlotStyleOffset]) — without a glyph
+    // the first placeholder character IS slot, so nothing may be read as a marker there.
+    val slotOffset = checkboxSlotStyleOffset(placeholderLength)
+    for (start in placeholderStarts) {
+        val end = start + placeholderLength
+        // The character in front of the caret has to be INSIDE the placeholder; anything behind it
+        // is ordinary text again (and gets no correction).
+        if (previous in start until end) {
+            return if (previous < start + slotOffset) markerSpacingEm ?: 0f else slotSpacingEm
+        }
+    }
+    return 0f
+}
+
+/**
  * How tall the caret is for a character box of [boxHeight] px at a font size of [fontSizePx].
  *
  * The measured box wins as long as it stays within [CARET_MAX_FONT_RATIO] of the font; beyond that
@@ -71,6 +134,8 @@ internal fun caretHeight(boxHeight: Float?, fontSizePx: Float): Float =
  * @param fontSizePx the font size of the editor in px.
  * @param widthPx the caret width — thin, a couple of dp.
  * @param isRtl puts the caret on the left edge of [cursor] instead of the right one.
+ * @param trailingSpacingPx the letter spacing of the character in front of the caret; see
+ *   [caretTrailingSpacingPx] for why half of it is added along the reading direction.
  */
 internal fun caretRect(
     cursor: Rect,
@@ -79,6 +144,7 @@ internal fun caretRect(
     fontSizePx: Float,
     widthPx: Float,
     isRtl: Boolean = false,
+    trailingSpacingPx: Float = 0f,
 ): CaretRect {
     val height = caretHeight(glyphBox?.height?.takeIf { it > 0f }, fontSizePx)
     val top: Float
@@ -92,7 +158,9 @@ internal fun caretRect(
         top = baseline - height * CARET_ABOVE_BASELINE
         bottom = baseline + height * CARET_BELOW_BASELINE
     }
-    val left = if (isRtl) cursor.right - widthPx else cursor.left
+    val shift = caretTrailingSpacingPx(trailingSpacingPx)
+    // Along the reading direction: right-to-left the gap is on the left edge instead.
+    val left = if (isRtl) cursor.right - widthPx - shift else cursor.left + shift
     return CaretRect(left, top, left + widthPx, bottom)
 }
 
