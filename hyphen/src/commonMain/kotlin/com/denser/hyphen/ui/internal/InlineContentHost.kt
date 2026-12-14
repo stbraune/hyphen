@@ -45,6 +45,11 @@ internal fun InlineContentHost(
     // (HyphenStyleConfig.bulletGlyph), otherwise at the line start as before.
     val bulletGlyph = usableBulletGlyph(styleConfig.bulletGlyph)
 
+    // The visible square is not in the middle of the Material widget's layout box (measured: see
+    // [CHECKBOX_INK_CENTRE_SHIFT_DP]); correcting for that needs the drawing scale and the density,
+    // both read once here — inside `SubcomposeLayout` a composition local is out of reach.
+    val inkShiftPx = checkboxInkCentreShiftPx(textStyle.fontSize, LocalDensity.current.density)
+
     @OptIn(ExperimentalMaterial3Api::class)
     SubcomposeLayout(modifier = modifier.clipToBounds()) { constraints ->
         val standardConstraints = constraints.copy(minWidth = 0, minHeight = 0)
@@ -170,6 +175,7 @@ internal fun InlineContentHost(
                             labelStart = roomEnd,
                             overlayWidth = placeable.width,
                             centered = bulletGlyph != null,
+                            inkShiftPx = inkShiftPx,
                         )
                         placeable.place(cbX, lineTop + (lineHeight - placeable.height) / 2 - scrollY)
                     }

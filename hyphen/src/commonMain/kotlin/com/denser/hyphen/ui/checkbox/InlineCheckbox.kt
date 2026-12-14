@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.denser.hyphen.ui.internal.checkboxScaleFactor
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import com.denser.hyphen.model.MarkupStyle
@@ -39,7 +39,13 @@ import com.denser.hyphen.state.HyphenTextState
  * target does not shrink) and puts it on the box.
  *
  * `Modifier.scale` is a drawing transform, not a layout one: it shrinks the square around its own
- * centre and leaves the reported size — and therefore the host's arithmetic — untouched.
+ * centre and leaves the reported size — and therefore the host's arithmetic — untouched. The scale
+ * comes from [checkboxScaleFactor], which the host reads too: both halves of the placement rule have
+ * to agree on one number.
+ *
+ * What this composable CANNOT tell the host is where inside the Material widget the visible square
+ * lands — that is a drawing detail, invisible to layout and to semantics. The host corrects for it
+ * with the measured constant [com.denser.hyphen.ui.internal.CHECKBOX_INK_CENTRE_SHIFT_DP].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,8 +55,7 @@ internal fun InlineCheckbox(
     state: HyphenTextState,
     textStyle: TextStyle,
 ) {
-    val fontSize = textStyle.fontSize.takeIf { it.isSp } ?: 16.sp
-    val ratio = fontSize.value / 16f
+    val ratio = checkboxScaleFactor(textStyle.fontSize)
 
     CompositionLocalProvider(
         LocalRippleConfiguration provides null

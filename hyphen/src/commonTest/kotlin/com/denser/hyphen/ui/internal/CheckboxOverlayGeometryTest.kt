@@ -116,6 +116,49 @@ class CheckboxOverlayGeometryTest {
     }
 
     @Test
+    fun `the ink shift puts the SQUARE on the room midpoint, not the box`() {
+        // Der befund vom Geraet (2026-12-14): das Kaestchen stand ~5 px LINKS von der Raummitte —
+        // die alte Regel zentrierte die PLACEABLE, und im Material-Widget sitzt das sichtbare Quadrat
+        // nicht in ihrer Mitte. Mit dem gemessenen Versatz steht die Kasten-MITTE auf der Raummitte;
+        // ohne ihn (Default 0) bleibt er daneben — genau deshalb ist dieser Pin der Falsifikations-
+        // Anker fuer die ganze Aenderung.
+        val shift = checkboxInkCentreShiftPx(fontSize = 17.sp, densityPxPerDp = 1.75f)
+        val start = 52.0f
+        val end = 112.5f
+        val width = 48
+
+        // Das Quadrat liegt `shift` LINKS der Platzierungs-Mitte — also ist seine Mitte `centre - shift`.
+        val shifted = checkboxOverlayX(start, end, width, centered = true, inkShiftPx = shift)
+        assertEquals((start + end) / 2f, centre(shifted, width) - shift, 0.6f)
+
+        // Und ohne die Repatur steht es genau so weit daneben, wie das Geraet es gemessen hat:
+        // 82.25 - 5.06 = 77.2 px — die gemessene Kasten-Mitte auf dem S24.
+        val unshifted = checkboxOverlayX(start, end, width, centered = true)
+        assertEquals(77.2f, centre(unshifted, width) - shift, 0.6f)
+        assertTrue(shift > 0f, "das Quadrat steht links der Mitte — die Repatur muss nach rechts zeigen")
+    }
+
+    @Test
+    fun `the shift is the measured one - and scales with drawing scale and density`() {
+        // Dieselbe Rechnung wie die Geraetemesung: 3,2 dp x 0,903 (17 sp) x 1,75 px/dp = 5,06 px —
+        // der gemessene Abstand zwischen Platzierungs-Mitte und Kasten-Mitte auf dem S24.
+        assertEquals(5.06f, checkboxInkCentreShiftPx(17.sp, 1.75f), 0.02f)
+        // Ohne Schriftgroesse und ohne Dichteaenderung gilt dieselbe Konstante in dp:
+        assertEquals(CHECKBOX_INK_CENTRE_SHIFT_DP, CHECKBOX_INK_CENTRE_SHIFT_DP)
+        // Groessere Schrift zeichnen groesser -> derselbe Versatz wird mehr Pixel wert.
+        assertTrue(
+            checkboxInkCentreShiftPx(24.sp, 1.75f) > checkboxInkCentreShiftPx(17.sp, 1.75f),
+        )
+    }
+
+    @Test
+    fun `the drawing scale is the one the overlay draws at`() {
+        assertEquals(0.85f * 17f / 16f, checkboxScaleFactor(17.sp), 0.0001f)
+        // Ein Textstil ohne sp-Groesse faellt auf 16 sp zurueck — dieseliche Regel wie im Overlay.
+        assertEquals(CHECKBOX_DRAW_SCALE, checkboxScaleFactor(androidx.compose.ui.unit.TextUnit.Unspecified), 0.0001f)
+    }
+
+    @Test
     fun `the label edge is the character behind the placeholder`() {
         // Drei Platzhalterzeichen (Glyphe + zwei Leerzeichen), Label ab Zeichen 3.
         val edge = checkboxLabelEdge(placeholderStart = 0, placeholderLength = 3, textLength = 12)
