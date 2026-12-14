@@ -48,7 +48,12 @@ internal fun InlineContentHost(
     // The visible square is not in the middle of the Material widget's layout box (measured: see
     // [CHECKBOX_INK_CENTRE_SHIFT_DP]); correcting for that needs the drawing scale and the density,
     // both read once here — inside `SubcomposeLayout` a composition local is out of reach.
-    val inkShiftPx = checkboxInkCentreShiftPx(textStyle.fontSize, LocalDensity.current.density)
+    val density = LocalDensity.current.density
+    val inkShiftPx = checkboxInkCentreShiftPx(textStyle.fontSize, density)
+    // The same correction vertically, against the line box instead of the room (see
+    // [CHECKBOX_INK_BELOW_LINE_CENTRE_EM]): the letters sit low in a generously spaced line.
+    // Its scale comes from the layout itself, so a system font scale shrinks it with the type.
+    val lineHeightStyle = textStyle.lineHeight
 
     @OptIn(ExperimentalMaterial3Api::class)
     SubcomposeLayout(modifier = modifier.clipToBounds()) { constraints ->
@@ -157,27 +162,36 @@ internal fun InlineContentHost(
 
                     if (span.style is MarkupStyle.Link || span.style is MarkupStyle.Mention) {
                         placeable.place(x, lineTop - scrollY)
-                    } else if (isRtl) {
-                        // Right-to-left: the overlay hangs off the right edge of the laid out text.
-                        // Unchanged — the centring rule below is a left-to-right measurement.
-                        val cbX = (layoutResult.size.width - placeable.width).coerceAtLeast(0)
-                        placeable.place(cbX, lineTop + (lineHeight - placeable.height) / 2 - scrollY)
                     } else {
-                        // The checkbox is an overlay: its x decides where the room between the marker
-                        // glyph and the label is filled. The rule (and why it is measured instead of
-                        // guessed) lives in [checkboxOverlayX].
-                        val roomStart = if (bulletGlyph != null) boundingBox.right else 0f
-                        val label = checkboxLabelEdge(transformedIndex, checkboxPlaceholderLength(bulletGlyph), textLen)
-                        val labelBox = layoutResult.getBoundingBox(label.index)
-                        val roomEnd = if (label.edgeIsRight) labelBox.right else labelBox.left
-                        val cbX = checkboxOverlayX(
-                            slotStart = roomStart,
-                            labelStart = roomEnd,
-                            overlayWidth = placeable.width,
-                            centered = bulletGlyph != null,
-                            inkShiftPx = inkShiftPx,
+                        val inkBelowPx = checkboxInkBelowLineCentrePx(
+                            textStyle.fontSize,
+                            checkboxLayoutFontScale(lineHeightStyle, lineHeight.toFloat(), density),
                         )
-                        placeable.place(cbX, lineTop + (lineHeight - placeable.height) / 2 - scrollY)
+                        if (isRtl) {
+                            // Right-to-left: the overlay hangs off the right edge of the laid out text.
+                            // Only its X is a left-to-right measurement; the vertical correction is not.
+                            val cbX = (layoutResult.size.width - placeable.width).coerceAtLeast(0)
+                            placeable.place(cbX, checkboxOverlayY(lineTop, lineHeight, placeable.height, inkBelowPx) - scrollY)
+                        } else {
+                            // The checkbox is an overlay: its x decides where the room between the marker
+                            // glyph and the label is filled. The rule (and why it is measured instead of
+                            // guessed) lives in [checkboxOverlayX].
+                            val roomStart = if (bulletGlyph != null) boundingBox.right else 0f
+                            val label = checkboxLabelEdge(transformedIndex, checkboxPlaceholderLength(bulletGlyph), textLen)
+                            val labelBox = layoutResult.getBoundingBox(label.index)
+                            val roomEnd = if (label.edgeIsRight) labelBox.right else labelBox.left
+                            val cbX = checkboxOverlayX(
+                                slotStart = roomStart,
+                                labelStart = roomEnd,
+                                overlayWidth = placeable.width,
+                                centered = bulletGlyph != null,
+                                inkShiftPx = inkShiftPx,
+                            )
+                            placeable.place(
+                                cbX,
+                                checkboxOverlayY(lineTop, lineHeight, placeable.height, inkBelowPx) - scrollY,
+                            )
+                        }
                     }
                 }
 

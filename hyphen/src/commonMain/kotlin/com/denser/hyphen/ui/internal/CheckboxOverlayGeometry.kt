@@ -47,6 +47,74 @@ internal fun checkboxInkCentreShiftPx(fontSize: TextUnit, densityPxPerDp: Float)
     CHECKBOX_INK_CENTRE_SHIFT_DP * checkboxScaleFactor(fontSize) * densityPxPerDp
 
 /**
+ * How far BELOW the middle of the line box the centre of the visible square has to stand.
+ *
+ * The vertical half of the same lesson as [CHECKBOX_INK_CENTRE_SHIFT_DP] — and measured the same
+ * way (owner screenshots, 2026-12-14 14:15, S24: density override 280 → 1.75 px/dp, system font
+ * scale 0.8, 17 sp editor font → 23.8 px of type). Seven checklist lines were measured from the
+ * picture: the square's ink centre sat at 357 / 405 / 453 / 501 / 549 / 693 / 741 px and the ink
+ * centre of the letters beside it 5 to 7 px LOWER (mean +6.5 px).
+ *
+ * The square stood where the rule puts it — the middle of the LINE BOX — and that is not where the
+ * eye reads a line of text: with an editor that sets a generous line height (Vesta's notes editor:
+ * 34 sp over 17 sp) the letters sit low in their box, so a box centred on the box floats above
+ * them. The same
+ * picture proves it independently: the caret is centred on the glyph box and measured 789.5 px on a
+ * line whose square measured 789.0 — both at the line-box middle, both above the letters.
+ *
+ * +6.5 px of 23.8 px is **0.25 em**, and that is where it belongs typographically too: half the
+ * x-height of the default fonts (Roboto's is ≈ 0.53 em) — the middle of the letters' ink. So the
+ * correction is stated as an em fraction, never as a pixel or dp value: it grows with the font size
+ * and with the system font scale on its own.
+ */
+internal const val CHECKBOX_INK_BELOW_LINE_CENTRE_EM = 0.25f
+
+/**
+ * The correction in pixels: [CHECKBOX_INK_BELOW_LINE_CENTRE_EM] × the font size IN PIXELS.
+ *
+ * The editor's font size is an sp value; what the placement needs is the size the layout actually
+ * drew — that is [fontScale] (see [checkboxLayoutFontScale]).
+ */
+internal fun checkboxInkBelowLineCentrePx(fontSize: TextUnit, fontScale: Float): Float =
+    CHECKBOX_INK_BELOW_LINE_CENTRE_EM * (fontSize.takeIf { it.isSp } ?: 16.sp).value * fontScale
+
+/**
+ * The scale the layout applied to sp values — density × system font scale — read FROM THE LAYOUT.
+ *
+ * A checkbox overlay is placed inside `SubcomposeLayout`, where composition locals are out of reach
+ * (the density has to be read one level up for exactly that reason), and what matters here is not
+ * the density alone but the size the platform finally drew: on a device with a 0.8 font scale every
+ * correction has to shrink by the same 0.8.
+ *
+ * The style's line height and the line box the layout reports are the same quantity in two units,
+ * so their ratio IS that scale. Without a line height in the style there is nothing to compare
+ * against and the caller's density is the fallback — the pre-font-scale world.
+ */
+internal fun checkboxLayoutFontScale(
+    styleLineHeight: TextUnit,
+    measuredLineHeightPx: Float,
+    fallbackDensity: Float,
+): Float = if (styleLineHeight.isSp && styleLineHeight.value > 0f && measuredLineHeightPx > 0f) {
+    measuredLineHeightPx / styleLineHeight.value
+} else {
+    fallbackDensity
+}
+
+/**
+ * Where a checklist line's checkbox overlay stands vertically: the middle of the line box, pulled
+ * down to the letters by [checkboxInkBelowLineCentrePx].
+ *
+ * `0f` — the default — is exactly what every caller had before (the box centred in the line), so
+ * nothing changes for an editor that does not ask for this.
+ */
+internal fun checkboxOverlayY(
+    lineTop: Int,
+    lineHeight: Int,
+    overlayHeight: Int,
+    inkBelowPx: Float = 0f,
+): Int = (lineTop + (lineHeight - overlayHeight) / 2f + inkBelowPx).roundToInt()
+
+/**
  * Where a checklist line's checkbox overlay stands, and which measured edge marks the start of its
  * label. Two pure functions — every input is measured from the text layout, nothing here guesses a
  * dp value (see [checkboxOverlayX]).

@@ -6,6 +6,7 @@ import com.denser.hyphen.ui.style.HyphenStyleConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import androidx.compose.ui.unit.TextUnit
 import kotlin.test.assertTrue
 
 /**
@@ -182,5 +183,59 @@ class CheckboxOverlayGeometryTest {
         val edge = checkboxLabelEdge(placeholderStart = 4, placeholderLength = 2, textLength = 20)
         assertEquals(6, edge.index)
         assertFalse(edge.edgeIsRight)
+    }
+
+    // -----------------------------------------------------------------
+    // Vertikal (Owner-Bild 2026-12-14 14:15): das Kaestchen stand ~6 px ZU HOCH
+    // gegenueber der Buchstaben — es war in der Zeilenbox mittig, die Buchstaben
+    // sitzen bei 34-sp-Zeilenhoehe tiefer.
+    // -----------------------------------------------------------------
+
+    @Test
+    fun `the square drops to the letters instead of floating in the line box`() {
+        // Die Geraete-Messung in ihrer eigenen Groesse: 17 sp bei Font-Scale 0,8 und Dichte 1,75
+        // = 23,8 px Schrift, gemessener Versatz +6,5 px. Der Vertrag ist die EM-Zahl, nicht der Pixel.
+        val fontPx = 17f * 0.8f * 1.75f
+        assertEquals(0.25f * fontPx, checkboxInkBelowLineCentrePx(17.sp, 0.8f * 1.75f), 0.05f)
+
+        // Platziert wird die Zeilenbox-Mitte + Versatz (Zeilenhoehe 47,6 px = 34 sp × 1,4).
+        val y = checkboxOverlayY(lineTop = 333, lineHeight = 48, overlayHeight = 84, inkBelowPx = 0.25f * fontPx)
+        assertEquals(333 + (48 - 84) / 2f + 0.25 * fontPx, y.toDouble(), 1.0)
+        assertTrue(y > 333 + (48 - 84) / 2, "das Kaestchen muss TIEFER stehen als in der Zeilenbox")
+    }
+
+    @Test
+    fun `the vertical correction grows with the font and shrinks with the font scale`() {
+        // Kein Pixel- und keine dp-Konstante: dieselbe Schrift groesser = mehr Versatz,
+        // System-Schriftscale kleiner = weniger. Beides ist die Forderung des Owners.
+        val big = checkboxInkBelowLineCentrePx(24.sp, 1f)
+        val small = checkboxInkBelowLineCentrePx(12.sp, 1f)
+        assertTrue(big > small * 1.9f, "der Versatz waechst mit der Schrift: $big gegenueber $small")
+
+        val normal = checkboxInkBelowLineCentrePx(17.sp, 1f)
+        val scaled = checkboxInkBelowLineCentrePx(17.sp, 0.8f)
+        assertTrue(scaled < normal * 0.85f, "der System-Font-Scale verkleinert ihn: $scaled gegenueber $normal")
+    }
+
+    @Test
+    fun `the layout reports the scale the platform applied`() {
+        // Dichte 1, Font-Scale 1 -> 34 sp Zeilenhoehe sind 34 px. Bei Font-Scale 0,8 und Dichte 1,75
+        // sind es 47,6 px — das Verhaeltnis ist genau der Scale, den die Korrektur braucht.
+        assertEquals(1f, checkboxLayoutFontScale(34.sp, 34f, fallbackDensity = 2f), 1e-4f)
+        assertEquals(0.8f * 1.75f, checkboxLayoutFontScale(34.sp, 47.6f, fallbackDensity = 2f), 1e-3f)
+        // Ohne Zeilenhoehe im Stil faellt die Rechnung auf die Dichte zurueck (altes Verhalten).
+        assertEquals(2f, checkboxLayoutFontScale(TextUnit.Unspecified, 47.6f, fallbackDensity = 2f), 1e-4f)
+    }
+
+    @Test
+    fun `without the correction the box stays where it was`() {
+        // Falsifikation: Default 0 laesst die vertikale Platzierung exakt die alte Rechnung sein.
+        val lineTop = 100
+        val lineHeight = 48
+        val height = 84
+        assertEquals(lineTop + (lineHeight - height) / 2, checkboxOverlayY(lineTop, lineHeight, height))
+        // Und mit Versatz liegt die Mitte genau um den Versatz tiefer.
+        val shifted = checkboxOverlayY(lineTop, lineHeight, height, inkBelowPx = 6.5f)
+        assertEquals(6.5f, (shifted - checkboxOverlayY(lineTop, lineHeight, height)).toFloat(), 1.0f)
     }
 }
