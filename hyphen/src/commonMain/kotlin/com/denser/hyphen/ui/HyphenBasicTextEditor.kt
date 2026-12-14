@@ -40,6 +40,7 @@ import com.denser.hyphen.model.TriggerState
 import com.denser.hyphen.ui.internal.CARET_BLINK_ON_MS
 import com.denser.hyphen.ui.internal.applyMarkdownStyles
 import com.denser.hyphen.ui.internal.handleHardwareKeyEvent
+import com.denser.hyphen.ui.internal.applyValueTransform
 import com.denser.hyphen.ui.internal.processMarkdownInput
 import com.denser.hyphen.ui.internal.rememberMarkdownClipboard
 import com.denser.hyphen.ui.internal.drawBlockquotes
@@ -86,6 +87,9 @@ import com.denser.hyphen.ui.internal.systemCursorBrushFor
  * @param clipboardLabel Label attached to clipboard entries on copy/cut.
  * @param horizontalPadding Internal horizontal padding required to draw blockquote background and border without text overlap. Defaults to 8.dp.
  * @param layoutDirection Optional [LayoutDirection] override. When `null`, automatically inherits [LocalLayoutDirection.current] from the surrounding Compose locale (RTL / LTR).
+ * @param valueTransform Optional per-step rewrite of the typed value, applied BEFORE the change is
+ *   committed: it receives `(previous, next)` and returns the value to write. `null` (default) leaves
+ *   every keystroke untouched, byte for byte — existing callers see no difference.
  * @param onTextChange Callback invoked whenever the plain text changes.
  * @param onMarkdownChange Callback invoked whenever text or formatting changes, providing
  *   the serialized Markdown string.
@@ -119,6 +123,7 @@ fun HyphenBasicTextEditor(
     layoutDirection: LayoutDirection? = null,
     onTextChange: ((String) -> Unit)? = null,
     onMarkdownChange: ((String) -> Unit)? = null,
+    valueTransform: ((previous: String, next: String) -> String)? = null,
 ) {
     val rawClipboard = LocalClipboard.current
     val customClipboard = rememberMarkdownClipboard(state, clipboardLabel)
@@ -236,6 +241,10 @@ fun HyphenBasicTextEditor(
                 applyMarkdownStyles(state, styleConfig, textStyle, this)
             },
             inputTransformation = {
+                // BEFORE the markdown rules on purpose: they read `state.text` as the previous
+                // value and some of them revert the step entirely (SmartEnter) — a rewrite that
+                // happened afterwards would be judged against a value that no longer exists.
+                applyValueTransform(this, state.text, valueTransform)
                 processMarkdownInput(state, this)
             },
         )
