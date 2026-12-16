@@ -137,6 +137,25 @@ data class HyphenStyleConfig(
      */
     val mentionStyles: Map<String, SpanStyle> = emptyMap(),
     val blockquoteStyle: BlockquoteStyle = BlockquoteStyle(),
+    /**
+     * The filled surface behind fenced code blocks and table blocks
+     * (Vesta editor audit B4, 2026-12-16): those spans used to be plain
+     * monospace with no boundary, so a code block was indistinguishable
+     * from ordinary text once the fences stopped being readable.
+     */
+    val codeBlockStyle: CodeBlockStyle = CodeBlockStyle(),
+    /**
+     * The drawn horizontal rule (Vesta editor audit B4): the `---` text of
+     * a rule is rendered transparent and replaced by this line, so the
+     * separator reads as a line instead of as dashes.
+     */
+    val horizontalRuleStyle: HorizontalRuleStyle = HorizontalRuleStyle(),
+    /**
+     * Style for inline image passthroughs (`![alt](url)`). Null keeps the
+     * monospace fallback; Vesta sets the link style here so an embed reads
+     * as a reference, not as code.
+     */
+    val imageSpanStyle: SpanStyle? = null,
     val indentSpaces: Int = 2,
 
     /**
@@ -257,4 +276,31 @@ data class BlockquoteStyle(
     val borderWidth: Dp = 4.dp,
     val cornerRadius: Dp = 4.dp,
     val borderCornerRadius: Dp = 2.dp,
+)
+/**
+ * Visual configuration for the surface behind fenced code and table blocks
+ * (Vesta editor audit B4, 2026-12-16). Same shape of idea as
+ * [BlockquoteStyle]: a tonal block the monospace text sits on.
+ *
+ * @property backgroundColor Color of the block surface.
+ * @property cornerRadius Corner radius of the block surface.
+ */
+@Immutable
+data class CodeBlockStyle(
+    val backgroundColor: Color = Color.Gray.copy(alpha = 0.10f),
+    val cornerRadius: Dp = 4.dp,
+)
+
+/**
+ * Visual configuration for horizontal rules (Vesta editor audit B4,
+ * 2026-12-16): the rule text renders transparent and this line is drawn in
+ * its place.
+ *
+ * @property color Color of the drawn line.
+ * @property thickness Thickness of the drawn line.
+ */
+@Immutable
+data class HorizontalRuleStyle(
+    val color: Color = Color.Gray.copy(alpha = 0.4f),
+    val thickness: Dp = 1.dp,
 )

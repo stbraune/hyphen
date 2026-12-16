@@ -100,9 +100,11 @@ internal object MarkdownConstants {
         option = RegexOption.MULTILINE
     )
 
-    // | at line start
+    // | at line start. The trailing newline is OPTIONAL on the last row so a
+    // table ending at EOF stays one block (Vesta audit B4, 2026-12-16: the
+    // final row used to fall out of the span and render as plain text).
     val TABLE_BLOCK_REGEX = Regex(
-        pattern = """^(\|.+\|\n)+""",
+        pattern = """^(\|.+\|\n?)+""",
         option = RegexOption.MULTILINE
     )
 

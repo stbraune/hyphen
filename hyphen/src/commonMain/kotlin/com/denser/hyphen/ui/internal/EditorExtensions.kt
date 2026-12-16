@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.denser.hyphen.markdown.MarkdownConstants
 import com.denser.hyphen.model.MarkupStyle
 import com.denser.hyphen.model.StyleSets
 import com.denser.hyphen.model.TextRangeWith
@@ -389,11 +390,56 @@ internal fun applyMarkdownStyles(
                 is MarkupStyle.H4 -> addStyle(styleConfig.h4Style, visualStart, visualEnd)
                 is MarkupStyle.H5 -> addStyle(styleConfig.h5Style, visualStart, visualEnd)
                 is MarkupStyle.H6 -> addStyle(styleConfig.h6Style, visualStart, visualEnd)
-                is MarkupStyle.Passthrough -> addStyle(
-                    SpanStyle(fontFamily = FontFamily.Monospace),
-                    visualStart,
-                    visualEnd
-                )
+                is MarkupStyle.Passthrough -> {
+                    // Vesta editor audit B4 (2026-12-16): passthroughs were ALL plain
+                    // monospace. Each kind now gets its own surface: fenced code and tables
+                    // carry a drawn background ([drawMarkdownSurfaces]), a horizontal rule
+                    // renders its text transparent and shows the drawn line, an image reads
+                    // as a reference (configurable), everything else stays monospace.
+                    val raw = span.style.rawMarkdown
+                    val mono = SpanStyle(fontFamily = FontFamily.Monospace)
+                    when {
+                        MarkdownConstants.FENCED_CODE_REGEX.containsMatchIn(raw) -> {
+                            addStyle(mono, visualStart, visualEnd)
+                            // The two fence lines keep their offsets but drop their ink —
+                            // a replacement string would shift every offset the caret
+                            // maps through. The background covers the whole block.
+                            val transparent = SpanStyle(color = Color.Transparent)
+                            val headerEnd = raw.indexOf('\n')
+                            if (headerEnd >= 0) {
+                                addStyle(
+                                    transparent,
+                                    visualStart,
+                                    cachedToVisual(span.start + headerEnd + 1).coerceIn(0, length),
+                                )
+                            }
+                            // Der Footer zaehlt ab dem Letzten-der-Zeilen mit
+                            // Schluss-Zaun — TRIMME ENDWEAERTS zuerst: die
+                            // Passthrough-Spann kann ein abschliessendes \n
+                            // tragen (Geraete-Fund 2026-12-16: sonst bleibt
+                            // der Schluss-Zaun sichtbar).
+                            val footerStart = raw.trimEnd().lastIndexOf('\n')
+                            if (footerStart > headerEnd) {
+                                addStyle(
+                                    transparent,
+                                    cachedToVisual(span.start + footerStart).coerceIn(0, length),
+                                    visualEnd,
+                                )
+                            }
+                        }
+
+                        MarkdownConstants.IMAGE_REGEX.matches(raw) &&
+                            styleConfig.imageSpanStyle != null -> {
+                            addStyle(styleConfig.imageSpanStyle!!, visualStart, visualEnd)
+                        }
+
+                        MarkdownConstants.HORIZONTAL_RULE_REGEX.containsMatchIn(raw) -> {
+                            addStyle(SpanStyle(color = Color.Transparent), visualStart, visualEnd)
+                        }
+
+                        else -> addStyle(mono, visualStart, visualEnd)
+                    }
+                }
             }
         }
     }
@@ -553,4 +599,89 @@ internal fun Modifier.drawBlockquotes(
             )
         }
     }
+}
+/**
+ * The drawn markdown surfaces of the editor (Vesta editor audit B4,
+ * 2026-12-16): the tonal block behind fenced code and table spans, and the
+ * line that replaces a horizontal rule's text. Same drawing discipline as
+ * [drawBlockquotes] — source offsets mapped through [HyphenOffsetMapper],
+ * line boxes from the layout, scroll-adjusted, background BELOW the text
+ * (it is a `drawBehind` in the same chain position).
+ */
+internal fun Modifier.drawMarkdownSurfaces(
+    state: HyphenTextState,
+    styleConfig: HyphenStyleConfig,
+    textLayoutResult: () -> TextLayoutResult?,
+    scrollState: ScrollState,
+    horizontalPadding: Dp = 8.dp
+): Modifier = this.drawBehind {
+    val layout = textLayoutResult() ?: return@drawBehind
+    val textLen = layout.layoutInput.text.length
+    val scrollY = scrollState.value
+
+    val surfaceVisualCache = HashMap<Int, Int>()
+    fun cachedSurfaceToVisual(offset: Int): Int =
+        surfaceVisualCache.getOrPut(offset) { HyphenOffsetMapper.toVisual(offset, state, styleConfig.bulletGlyph) }
+
+    // --- code blocks and tables: one merged tonal rectangle each ----------
+    val blockIntervals = state.spans
+        .filter { it.style is MarkupStyle.Passthrough }
+        .filter { span ->
+            val raw = (span.style as? MarkupStyle.Passthrough)?.rawMarkdown ?: return@filter false
+            MarkdownConstants.FENCED_CODE_REGEX.containsMatchIn(raw) ||
+                MarkdownConstants.TABLE_BLOCK_REGEX.containsMatchIn(raw)
+        }
+        .mapNotNull { span ->
+            val visualStart = cachedSurfaceToVisual(span.start).coerceIn(0, textLen)
+            val visualEnd = cachedSurfaceToVisual(span.end).coerceIn(0, textLen)
+            if (visualStart >= visualEnd) return@mapNotNull null
+            val startLine = layout.getLineForOffset(visualStart)
+            val endLine = layout.getLineForOffset((visualEnd - 1).coerceAtLeast(visualStart))
+            (layout.getLineTop(startLine) - scrollY) to (layout.getLineBottom(endLine) - scrollY)
+        }
+        .sortedBy { it.first }
+
+    if (blockIntervals.isNotEmpty()) {
+        val merged = mutableListOf<Pair<Float, Float>>()
+        var current = blockIntervals[0]
+        for (i in 1 until blockIntervals.size) {
+            val next = blockIntervals[i]
+            if (next.first <= current.second + 2f) {
+                current = current.first to maxOf(current.second, next.second)
+            } else {
+                merged.add(current)
+                current = next
+            }
+        }
+        merged.add(current)
+
+        val codeStyle = styleConfig.codeBlockStyle
+        val isRtl = layout.layoutInput.layoutDirection == LayoutDirection.Rtl
+        merged.forEach { (top, bottom) ->
+            val bgLeft = if (isRtl) horizontalPadding.toPx() else 0f
+            drawRoundRect(
+                color = codeStyle.backgroundColor,
+                topLeft = Offset(bgLeft, top),
+                size = Size(size.width - horizontalPadding.toPx(), bottom - top),
+                cornerRadius = CornerRadius(codeStyle.cornerRadius.toPx()),
+            )
+        }
+    }
+
+    // --- horizontal rules: the drawn line ----------------------------------
+    val hrStyle = styleConfig.horizontalRuleStyle
+    state.spans
+        .filter { it.style is MarkupStyle.Passthrough }
+        .filter { span -> (span.style as? MarkupStyle.Passthrough)?.let { MarkdownConstants.HORIZONTAL_RULE_REGEX.containsMatchIn(it.rawMarkdown) } == true }
+        .forEach { span ->
+            val visualStart = cachedSurfaceToVisual(span.start).coerceIn(0, textLen)
+            val line = layout.getLineForOffset(visualStart.coerceAtMost((textLen - 1).coerceAtLeast(0)))
+            val y = (layout.getLineTop(line) + layout.getLineBottom(line)) / 2f - scrollY
+            drawLine(
+                color = hrStyle.color,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = hrStyle.thickness.toPx(),
+            )
+        }
 }

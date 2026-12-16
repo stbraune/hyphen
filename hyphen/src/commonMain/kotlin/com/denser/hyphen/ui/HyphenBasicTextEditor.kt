@@ -44,6 +44,7 @@ import com.denser.hyphen.ui.internal.applyValueTransform
 import com.denser.hyphen.ui.internal.processMarkdownInput
 import com.denser.hyphen.ui.internal.rememberMarkdownClipboard
 import com.denser.hyphen.ui.internal.drawBlockquotes
+import com.denser.hyphen.ui.internal.drawMarkdownSurfaces
 import com.denser.hyphen.ui.internal.drawEditorCaret
 import com.denser.hyphen.ui.internal.systemCursorBrushFor
 
@@ -186,6 +187,7 @@ fun HyphenBasicTextEditor(
                     modifier = Modifier
                         .clipToBounds()
                         .drawBlockquotes(state, styleConfig, { textLayoutResult }, scrollState, horizontalPadding)
+                        .drawMarkdownSurfaces(state, styleConfig, { textLayoutResult }, scrollState, horizontalPadding)
                         .padding(horizontal = horizontalPadding)
                         // AFTER the padding on purpose: there the drawing coordinates are the ones the
                         // text layout reports (the text starts behind that very padding), so the caret
